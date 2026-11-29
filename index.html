@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AETHERIS — Beyond the Veil</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=JetBrains+Mono:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="space-canvas"></canvas>
+
+      <!-- Atmospheric Entry / Warp Vignette Overlay -->
+      <div id="screen-fx">
+        <div id="warp-flash"></div>
+        <div id="atmo-tint"></div>
+        <div id="cockpit-overlay" class="hidden">
+          <svg viewBox="0 0 1920 1080" preserveAspectRatio="none" class="cockpit-svg">
+            <defs>
+              <linearGradient id="strutGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#090f19" stop-opacity="0.92" />
+                <stop offset="50%" stop-color="#142136" stop-opacity="0.72" />
+                <stop offset="100%" stop-color="#060a12" stop-opacity="0.96" />
+              </linearGradient>
+            </defs>
+            <path d="M0,0 L420,0 L260,260 L0,420 Z" fill="url(#strutGrad)" opacity="0.55" />
+            <path d="M1920,0 L1500,0 L1660,260 L1920,420 Z" fill="url(#strutGrad)" opacity="0.55" />
+            <path d="M0,1080 L0,830 L520,970 L1400,970 L1920,830 L1920,1080 Z" fill="url(#strutGrad)" opacity="0.75" />
+            <line x1="260" y1="260" x2="520" y2="970" stroke="rgba(100,220,255,0.22)" stroke-width="2" />
+            <line x1="1660" y1="260" x2="1400" y2="970" stroke="rgba(100,220,255,0.22)" stroke-width="2" />
+            <path d="M520,970 L1400,970" stroke="rgba(100,220,255,0.35)" stroke-width="1.5" fill="none" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- 3D Projected World Markers Container -->
+      <div id="world-markers" class="hidden"></div>
+
+      <!-- Center Flight Crosshair & Velocity Vector -->
+      <div id="flight-reticle" class="hidden">
+        <div class="reticle-ring"></div>
+        <div class="reticle-dot"></div>
+        <div id="cursor-gimbal"></div>
+        <div id="scan-arc-wrap" class="hidden">
+          <svg viewBox="0 0 120 120" class="scan-arc-svg">
+            <circle cx="60" cy="60" r="52" class="scan-bg" />
+            <circle cx="60" cy="60" r="52" class="scan-fg" id="scan-progress-circle" />
+          </svg>
+          <span id="scan-pct">0%</span>
+        </div>
+      </div>
+
+      <!-- Main HUD -->
+      <div id="hud" class="hidden">
+        <!-- Top Bar: System Name, Sector Coordinates, Data Balance, Quick Buttons -->
+        <header class="hud-top">
+          <div class="hud-system-info glass-panel">
+            <div class="system-badge" id="hud-star-class">G-CLASS</div>
+            <div class="system-titles">
+              <div class="system-name" id="hud-system-name">SOLARIS PRIME</div>
+              <div class="system-coords" id="hud-system-coords">SECTOR 00.00 // VEIL DISTANCE 14.2 LY</div>
+            </div>
+          </div>
+
+          <div class="hud-compass glass-panel">
+            <div class="compass-row">
+              <span class="label">HEADING</span>
+              <span class="val" id="hud-heading">000°</span>
+              <span class="sep">|</span>
+              <span class="label">DISCOVERIES</span>
+              <span class="val accent" id="hud-discoveries-count">0</span>
+              <span class="sep">|</span>
+              <span class="label">AETHER DATA</span>
+              <span class="val gold" id="hud-aether-data">0 AD</span>
+            </div>
+          </div>
+
+          <div class="hud-actions">
+            <button class="hud-btn" id="btn-map" title="Galaxy Map [M]">
+              <span class="key">M</span> GALAXY
+            </button>
+            <button class="hud-btn" id="btn-codex" title="Xenocodex [L]">
+              <span class="key">L</span> CODEX
+            </button>
+            <button class="hud-btn" id="btn-upgrades" title="Ship Systems [U]">
+              <span class="key">U</span> SYSTEMS
+            </button>
+            <button class="hud-btn" id="btn-photo" title="Photo Mode [P]">
+              <span class="key">P</span> PHOTO
+            </button>
+            <button class="hud-btn icon-only" id="btn-audio" title="Toggle Audio">🔊</button>
+            <button class="hud-btn icon-only" id="btn-help" title="Controls [H]">?</button>
+          </div>
+        </header>
+
+        <!-- Left Panel: System Bodies & Anomalies Navigator -->
+        <aside class="hud-left glass-panel">
+          <div class="panel-header">
+            <span>SYSTEM TELEMETRY</span>
+            <span class="sub" id="hud-body-count">0 BODIES</span>
+          </div>
+          <div id="system-body-list" class="body-list"></div>
+        </aside>
+
+        <!-- Right Panel: Active Target Inspection & Planetary Proximity -->
+        <aside class="hud-right">
+          <div id="target-panel" class="glass-panel hidden">
+            <div class="panel-header">
+              <span id="target-type-label">TARGET LOCKED</span>
+              <span class="badge-scanned" id="target-scan-badge">UNSCANNED</span>
+            </div>
+            <div class="target-name" id="target-name">—</div>
+            <div class="target-subtitle" id="target-subtitle">—</div>
+            <div class="target-stats" id="target-stats"></div>
+            <div class="target-actions">
+              <button class="action-pill primary" id="btn-engage-cruise">
+                <span class="key">G</span> PULSE CRUISE
+              </button>
+              <button class="action-pill cyan" id="btn-scan-target">
+                <span class="key">F</span> QUANTUM SCAN
+              </button>
+            </div>
+          </div>
+
+          <div id="proximity-panel" class="glass-panel hidden">
+            <div class="panel-header">
+              <span class="cyan-text">ORBITAL PROXIMITY</span>
+              <span id="prox-planet-name">—</span>
+            </div>
+            <div class="prox-grid">
+              <div><span class="label">ALTITUDE</span><span class="val" id="prox-alt">0 km</span></div>
+              <div><span class="label">GRAVITY</span><span class="val" id="prox-grav">1.00 G</span></div>
+              <div><span class="label">TEMP</span><span class="val" id="prox-temp">288 K</span></div>
+              <div><span class="label">ATMO</span><span class="val" id="prox-atmo">N₂ / O₂</span></div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Center-Top Toast / Discovery / Transmission Banner -->
+        <div id="discovery-banner" class="hidden">
+          <div class="disc-eyebrow" id="disc-eyebrow">NEW DISCOVERY LOGGED</div>
+          <div class="disc-title" id="disc-title">AETHER MONOLITH</div>
+          <div class="disc-desc" id="disc-desc">Cryptic resonance detected across subspace frequencies.</div>
+          <div class="disc-reward" id="disc-reward">+250 AETHER DATA</div>
+        </div>
+
+        <!-- Bottom Flight Telemetry Bar -->
+        <footer class="hud-bottom">
+          <div class="flight-gauges glass-panel">
+            <div class="gauge">
+              <div class="gauge-top">
+                <span class="label">VELOCITY</span>
+                <span class="val" id="hud-speed">0 m/s</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill cyan" id="bar-speed"></div></div>
+            </div>
+
+            <div class="flight-mode-center">
+              <div class="flight-status" id="hud-flight-mode">CRUISE STANDBY</div>
+              <div class="flight-hints">
+                <span><kbd>W/S</kbd> Thrust</span>
+                <span><kbd>A/D</kbd> Strafe</span>
+                <span><kbd>Q/E</kbd> Roll</span>
+                <span><kbd>Shift</kbd> Boost</span>
+                <span><kbd>F</kbd> Scan</span>
+                <span><kbd>G</kbd> Autopilot</span>
+                <span><kbd>C</kbd> View</span>
+              </div>
+            </div>
+
+            <div class="gauge">
+              <div class="gauge-top">
+                <span class="label">BOOST / CAPACITOR</span>
+                <span class="val" id="hud-boost">100%</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill gold" id="bar-boost"></div></div>
+            </div>
+          </div>
+        </footer>
+      </div>
+
+      <!-- Photo Mode Exit Pill -->
+      <div id="photo-mode-bar" class="hidden glass-panel">
+        <span>PHOTO MODE — Drag to orbit, Scroll to zoom</span>
+        <button class="action-pill primary" id="btn-exit-photo">EXIT [P]</button>
+      </div>
+
+      <!-- Title / Landing Overlay -->
+      <div id="title-screen">
+        <div class="title-content">
+          <div class="title-eyebrow">DEEP SPACE EXPLORATION ENGINE</div>
+          <h1 class="title-main">AETHERIS</h1>
+          <div class="title-sub">BEYOND THE VEIL</div>
+          <p class="title-tagline">
+            Chart an infinite deterministic universe of living worlds, neutron pulsars, black holes,
+            ancient monoliths, and leviathans adrift in the cosmic dark.
+          </p>
+          <div class="title-buttons">
+            <button id="btn-launch" class="launch-btn">
+              <span class="btn-glow"></span>
+              ENTER THE UNKNOWN
+            </button>
+          </div>
+          <div class="title-seed-row">
+            <label for="seed-input">UNIVERSE SEED</label>
+            <input id="seed-input" type="text" value="AETHER-7749" maxlength="24" spellcheck="false" />
+            <button id="btn-random-seed" class="mini-btn" title="Randomize Universe Seed">↻</button>
+          </div>
+          <div class="title-footer-hint">
+            Mouse to steer &bull; WASD to fly &bull; M for 3D Galaxy Map &bull; F for Quantum Scanner
+          </div>
+        </div>
+      </div>
+
+      <!-- Galaxy Map Modal -->
+      <div id="modal-galaxy" class="modal-overlay hidden">
+        <div class="modal-window galaxy-window glass-panel">
+          <div class="modal-header">
+            <div>
+              <div class="modal-eyebrow">INTERSTELLAR NAVIGATION CHART</div>
+              <h2 class="modal-title">GALACTIC VEIL MAP</h2>
+            </div>
+            <div class="galaxy-controls-top">
+              <div class="range-pill">HYPERDRIVE RANGE: <strong id="map-warp-range">35 LY</strong></div>
+              <button class="hud-btn" id="btn-find-anomaly">PING DEEP VEIL</button>
+              <button class="modal-close" data-close="modal-galaxy">✕</button>
+            </div>
+          </div>
+          <div class="galaxy-body">
+            <div class="galaxy-canvas-wrap">
+              <canvas id="galaxy-map-canvas"></canvas>
+              <div class="galaxy-map-legend">
+                <span><i class="dot star-o"></i> Blue Giant</span>
+                <span><i class="dot star-g"></i> Yellow Star</span>
+                <span><i class="dot star-m"></i> Red Dwarf</span>
+                <span><i class="dot star-pulsar"></i> Pulsar</span>
+                <span><i class="dot star-bh"></i> Black Hole</span>
+                <span><i class="dot star-visited"></i> Visited</span>
+                <span><i class="dot star-anom"></i> Anomaly Signal</span>
+              </div>
+              <div class="galaxy-map-hint">Drag to rotate 3D galaxy &bull; Scroll to zoom &bull; Click any star to plot warp</div>
+            </div>
+            <div class="galaxy-sidebar">
+              <div class="sidebar-section">
+                <div class="label">SELECTED DESTINATION</div>
+                <div class="sel-star-name" id="map-sel-name">SELECT A STAR</div>
+                <div class="sel-star-class" id="map-sel-class">—</div>
+                <div class="sel-star-meta" id="map-sel-meta"></div>
+                <button id="btn-warp-jump" class="launch-btn small" disabled>ENGAGE HYPERDRIVE</button>
+              </div>
+              <div class="sidebar-section">
+                <div class="label">DIRECT SECTOR COORDINATES</div>
+                <div class="coord-jump-row">
+                  <input id="coord-seed-input" type="text" placeholder="e.g. VEIL-09, CYGNUS-X" />
+                  <button id="btn-coord-jump" class="action-pill cyan">PLOT</button>
+                </div>
+                <p class="micro-note">Enter any name or coordinate string to jump directly to a deterministic star system anywhere in the universe.</p>
+              </div>
+              <div class="sidebar-section">
+                <div class="label">DISCOVERED BEACONS</div>
+                <div id="map-bookmarks" class="bookmark-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Xenocodex Modal -->
+      <div id="modal-codex" class="modal-overlay hidden">
+        <div class="modal-window codex-window glass-panel">
+          <div class="modal-header">
+            <div>
+              <div class="modal-eyebrow">ASTROBIOLOGY &amp; ANOMALY ARCHIVE</div>
+              <h2 class="modal-title">XENOCODEX</h2>
+            </div>
+            <div class="codex-stats-bar" id="codex-stats-bar">0 ENTRIES</div>
+            <button class="modal-close" data-close="modal-codex">✕</button>
+          </div>
+          <div class="codex-tabs">
+            <button class="tab-btn active" data-tab="all">ALL</button>
+            <button class="tab-btn" data-tab="system">SYSTEMS</button>
+            <button class="tab-btn" data-tab="planet">WORLDS</button>
+            <button class="tab-btn" data-tab="anomaly">ANOMALIES &amp; ENTITIES</button>
+          </div>
+          <div id="codex-grid" class="codex-grid"></div>
+        </div>
+      </div>
+
+      <!-- Ship Upgrades Modal -->
+      <div id="modal-upgrades" class="modal-overlay hidden">
+        <div class="modal-window upgrades-window glass-panel">
+          <div class="modal-header">
+            <div>
+              <div class="modal-eyebrow">VESSEL ENGINEERING — AEV-09 AETHERION</div>
+              <h2 class="modal-title">SHIP SYSTEMS &amp; UPGRADES</h2>
+            </div>
+            <div class="range-pill gold-text">AVAILABLE: <strong id="upg-aether-balance">0 AD</strong></div>
+            <button class="modal-close" data-close="modal-upgrades">✕</button>
+          </div>
+          <div id="upgrades-grid" class="upgrades-grid"></div>
+        </div>
+      </div>
+
+      <!-- Help / Controls Modal -->
+      <div id="modal-help" class="modal-overlay hidden">
+        <div class="modal-window help-window glass-panel">
+          <div class="modal-header">
+            <div>
+              <div class="modal-eyebrow">FLIGHT MANUAL</div>
+              <h2 class="modal-title">PILOT CONTROLS</h2>
+            </div>
+            <button class="modal-close" data-close="modal-help">✕</button>
+          </div>
+          <div class="help-grid">
+            <div class="help-col">
+              <h3>FLIGHT &amp; NAVIGATION</h3>
+              <ul>
+                <li><kbd>Mouse</kbd> Steer ship nose (gimbal smoothly follows cursor)</li>
+                <li><kbd>W</kbd> / <kbd>S</kbd> Forward &amp; reverse ion thrusters</li>
+                <li><kbd>A</kbd> / <kbd>D</kbd> Lateral thrusters</li>
+                <li><kbd>Q</kbd> / <kbd>E</kbd> Roll ship left / right</li>
+                <li><kbd>Shift</kbd> Afterburner Boost</li>
+                <li><kbd>Space</kbd> / <kbd>X</kbd> Inertial brake / Full stop</li>
+                <li><kbd>Tab</kbd> Cycle nearest target in system</li>
+                <li><kbd>G</kbd> Engage Pulse Cruise autopilot to locked target</li>
+              </ul>
+            </div>
+            <div class="help-col">
+              <h3>EXPLORATION &amp; SYSTEMS</h3>
+              <ul>
+                <li><kbd>F</kbd> or <kbd>Right-Click</kbd> Quantum Scanner Pulse &amp; Target Analysis</li>
+                <li><kbd>M</kbd> Open 3D Galactic Veil Map &amp; Hyperdrive Jump</li>
+                <li><kbd>L</kbd> Open Xenocodex (discoveries &amp; alien lore)</li>
+                <li><kbd>U</kbd> Upgrade Hyperdrive, Engines, Scanner &amp; Veil Decoder</li>
+                <li><kbd>C</kbd> Toggle Third-Person / First-Person Cockpit View</li>
+                <li><kbd>P</kbd> Toggle Photo Mode (free camera, hide HUD)</li>
+                <li><kbd>H</kbd> Toggle this Flight Manual</li>
+                <li><strong>Tip:</strong> Fly through swirling Quantum Wormholes to leap into uncharted sectors!</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
